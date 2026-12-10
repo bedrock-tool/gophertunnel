@@ -13,7 +13,19 @@ const (
 	CommandPermissionLevelHost
 	CommandPermissionLevelOwner
 	CommandPermissionLevelInternal
+
+	// commandPermissionLevelEnd follows the last permission level. Add new ones above it.
+	commandPermissionLevelEnd
 )
+
+var commandPermissionLevels = NewStringEnum[byte]("command permission level", 0, commandPermissionLevelEnd, []string{
+	CommandPermissionLevelAny:           "any",
+	CommandPermissionLevelGameDirectors: "gamedirectors",
+	CommandPermissionLevelAdmin:         "admin",
+	CommandPermissionLevelHost:          "host",
+	CommandPermissionLevelOwner:         "owner",
+	CommandPermissionLevelInternal:      "internal",
+})
 
 // Command holds the data that a command requires to be shown to a player client-side. The command is shown in
 // the /help command and auto-completed using this data.
@@ -42,12 +54,10 @@ type Command struct {
 }
 
 func (c *Command) Marshal(r IO) {
-	permissionStr := commandPermissionToString(c.PermissionLevel)
 	r.String(&c.Name)
 	r.String(&c.Description)
 	r.Uint16(&c.Flags)
-	r.String(&permissionStr)
-	commandPermissionFromString(r, &c.PermissionLevel, permissionStr)
+	commandPermissionLevels.Marshal(r, &c.PermissionLevel)
 	r.Uint32(&c.AliasesOffset)
 	FuncSlice(r, &c.ChainedSubcommandOffsets, r.Uint32)
 	Slice(r, &c.Overloads)
@@ -326,7 +336,29 @@ const (
 	CommandOriginGameDirectorEntityServer
 	CommandOriginScript
 	CommandOriginExecutor
+
+	// commandOriginEnd follows the last origin. Add new ones above it.
+	commandOriginEnd
 )
+
+var commandOrigins = NewStringEnum[uint32]("command origin", 0, commandOriginEnd, []string{
+	CommandOriginPlayer:                   "player",
+	CommandOriginBlock:                    "commandblock",
+	CommandOriginMinecartBlock:            "minecartcommandblock",
+	CommandOriginDevConsole:               "devconsole",
+	CommandOriginTest:                     "test",
+	CommandOriginAutomationPlayer:         "automationplayer",
+	CommandOriginClientAutomation:         "clientautomation",
+	CommandOriginDedicatedServer:          "dedicatedserver",
+	CommandOriginEntity:                   "entity",
+	CommandOriginVirtual:                  "virtual",
+	CommandOriginGameArgument:             "gameargument",
+	CommandOriginEntityServer:             "entityserver",
+	CommandOriginPrecompiled:              "precompiled",
+	CommandOriginGameDirectorEntityServer: "gamedirectorentityserver",
+	CommandOriginScript:                   "scripting",
+	CommandOriginExecutor:                 "executecontext",
+})
 
 // CommandOrigin holds data that identifies the origin of the requesting of a command. It holds several
 // fields that may be used to get specific information.
@@ -351,12 +383,10 @@ type CommandOrigin struct {
 
 // CommandOriginData reads/writes a CommandOrigin x using IO r.
 func CommandOriginData(r IO, x *CommandOrigin) {
-	originStr := commandOriginToString(x.Origin)
-	r.String(&originStr)
+	commandOrigins.Marshal(r, &x.Origin)
 	r.UUID(&x.UUID)
 	r.String(&x.RequestID)
 	r.ActorUniqueIDInt64(&x.PlayerUniqueID)
-	commandOriginFromString(r, &x.Origin, originStr)
 }
 
 // CommandOutputMessage represents a message sent by a command that holds the output of one of the commands
@@ -374,6 +404,9 @@ type CommandOutputMessage struct {
 	// such as the position that a player was teleported to or the effect that was applied to an entity.
 	// These parameters only apply for the Minecraft built-in command output.
 	Parameters []string
+	// RawMessage is an optional rawtext JSON payload, resolved by the client instead of Message and
+	// Parameters.
+	RawMessage Optional[string]
 }
 
 // Marshal encodes/decodes a CommandOutputMessage.
@@ -381,6 +414,7 @@ func (x *CommandOutputMessage) Marshal(r IO) {
 	r.String(&x.Message)
 	r.Bool(&x.Success)
 	FuncSlice(r, &x.Parameters, r.String)
+	OptionalFunc(r, &x.RawMessage, r.String)
 }
 
 func commandOriginToString(x uint32) string {
