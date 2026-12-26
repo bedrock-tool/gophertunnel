@@ -72,7 +72,7 @@ func (r *defaultResourcepackHandler) OnResourcePacksInfo(pk *packet.ResourcePack
 		packsToDownload = append(packsToDownload, pack.UUID.String()+"_"+pack.Version)
 		r.packQueue.downloadingPacks[pack.UUID] = downloadingPack{
 			size:       pack.Size,
-			buf:        bytes.NewBuffer(make([]byte, 0, pack.Size)),
+			buf:        new(bytes.Buffer), // Payload storage grows only as chunks arrive.,
 			newFrag:    make(chan []byte),
 			contentKey: pack.ContentKey,
 		}
@@ -169,7 +169,8 @@ func (r *defaultResourcepackHandler) OnResourcePackDataInfo(pk *packet.ResourceP
 // pack to be downloaded.
 func (r *defaultResourcepackHandler) OnResourcePackChunkRequest(pk *packet.ResourcePackChunkRequest) error {
 	current := r.packQueue.currentPack
-	pkUuid, err := uuid.Parse(pk.UUID)
+	// The ResourcePackDataInfo names the pack as uuid_version, and clients repeat that.
+	pkUuid, err := uuid.Parse(strings.Split(pk.UUID, "_")[0])
 	if err != nil {
 		return err
 	}
@@ -262,7 +263,7 @@ func (r *defaultResourcepackHandler) OnResourcePackStack(pk *packet.ResourcePack
 			return fmt.Errorf("texture pack {uuid=%v, version=%v} not downloaded", pack.UUID, pack.Version)
 		}
 	}
-	r.c.expect(packet.IDStartGame)
+	r.c.expect(packet.IDDimensionData, packet.IDVoxelShapes, packet.IDStartGame)
 	_ = r.c.WritePacket(&packet.ResourcePackClientResponse{Response: packet.PackResponseCompleted})
 	return nil
 }
@@ -307,7 +308,7 @@ func (r *defaultResourcepackHandler) OnResourcePackClientResponse(pk *packet.Res
 		return r.c.Close()
 	case packet.PackResponseSendPacks:
 		packs := pk.PacksToDownload
-		r.packQueue = &resourcePackQueue{packs: r.resourcePacks}
+		r.packQueue = &resourcePackQueue{packs: r.resourcePacks, chunkSize: packChunkSize}
 		if err := r.packQueue.Request(packs); err != nil {
 			return fmt.Errorf("error looking up resource packs to download: %v", err)
 		}
